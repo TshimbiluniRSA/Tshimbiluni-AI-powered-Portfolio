@@ -1,12 +1,9 @@
-name: Deploy Backend
+name: Deploy Backend (AWS EC2)
 
+# The backend now runs on Render, which deploys itself from main. This AWS
+# deploy only runs when started by hand, so pushes no longer fail against the
+# closed AWS account.
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'backend/src/**'
-      - 'backend/scripts/**'
-      - '.github/workflows/deploy-backend.yml'
   workflow_dispatch:
 
 permissions:

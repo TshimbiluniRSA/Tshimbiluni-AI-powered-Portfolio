@@ -48,14 +48,21 @@ chat_limiter = SlidingWindowLimiter()
 
 
 def client_ip(request: Request) -> str:
-    """Return the visitor's IP as reported by the Nginx reverse proxy.
+    """Return the visitor's IP as reported by the reverse proxy in front of us.
 
-    Nginx overwrites X-Real-IP with $remote_addr, so visitors cannot spoof
-    it. Without the header (local development) the socket address is used.
+    CLIENT_IP_HEADER names the header the proxy sets. The default, X-Real-IP,
+    is overwritten by Nginx with $remote_addr, so visitors cannot spoof it.
+    Hosts such as Render instead append the visitor's address to
+    X-Forwarded-For; for that header the right-most entry is used, because it
+    is the one the host's own proxy added. Without the header (local
+    development) the socket address is used.
     """
-    forwarded = request.headers.get("x-real-ip", "").strip()
-    if forwarded:
-        return forwarded
+    header = os.getenv("CLIENT_IP_HEADER", "x-real-ip").strip().lower()
+    value = request.headers.get(header, "").strip()
+    if value and header == "x-forwarded-for":
+        value = value.split(",")[-1].strip()
+    if value:
+        return value
     return request.client.host if request.client else "unknown"
 
 

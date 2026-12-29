@@ -1,9 +1,15 @@
-"""Async-safe access to private S3 objects using the standard AWS credential chain."""
+"""Async-safe access to private objects in S3 or an S3-compatible store.
+
+On AWS the standard credential chain is used (the EC2 instance role). For an
+S3-compatible store such as Supabase Storage, set S3_ENDPOINT_URL plus
+S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY.
+"""
 
 import os
 import uuid
 from functools import partial
 import boto3
+from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from starlette.concurrency import run_in_threadpool
 
@@ -12,11 +18,28 @@ class S3StorageError(Exception):
     pass
 
 
+def _build_client(region):
+    """Create the S3 client, pointing at a custom endpoint when one is set."""
+    endpoint = os.getenv("S3_ENDPOINT_URL", "").strip()
+    if not endpoint:
+        return boto3.client("s3", region_name=region)
+    return boto3.client(
+        "s3",
+        region_name=region,
+        endpoint_url=endpoint,
+        aws_access_key_id=os.getenv("S3_ACCESS_KEY_ID") or None,
+        aws_secret_access_key=os.getenv("S3_SECRET_ACCESS_KEY") or None,
+        # Supabase Storage and most S3-compatible stores need path-style
+        # addressing and SigV4 presigned URLs.
+        config=Config(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+
+
 class S3Storage:
     def __init__(self, client=None):
         self.bucket = os.getenv("S3_BUCKET_NAME", "")
         self.region = os.getenv("AWS_REGION", "eu-west-1")
-        self.client = client or boto3.client("s3", region_name=self.region)
+        self.client = client or _build_client(self.region)
 
     def _configured(self):
         if not self.bucket:
