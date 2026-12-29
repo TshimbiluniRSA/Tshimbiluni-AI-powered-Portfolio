@@ -1,0 +1,62 @@
+# Render Blueprint for the portfolio backend (FastAPI) on the free plan.
+# Data lives in Supabase: Postgres for the database and Supabase Storage
+# (S3-compatible) for CV files. Values marked sync: false are entered in the
+# Render dashboard when the Blueprint is first applied; never commit them.
+services:
+  - type: web
+    name: portfolio-backend
+    runtime: docker
+    plan: free
+    region: frankfurt
+    rootDir: backend/src
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    branch: main
+    autoDeploy: true
+    healthCheckPath: /health
+    envVars:
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: RUN_MIGRATIONS_ON_START
+        value: "true"
+      - key: CLIENT_IP_HEADER
+        value: x-forwarded-for
+      # Render sits behind several proxies; it reports the left-most
+      # X-Forwarded-For entry as the visitor. Check the chat logs once live.
+      - key: CLIENT_IP_FORWARDED_HOPS
+        value: "0"
+      # Supabase session pooler URL (IPv4), e.g.
+      # postgresql+asyncpg://postgres.<ref>:<password>@aws-0-<region>.pooler.supabase.com:5432/postgres?ssl=require
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        value: https://tshimbiluniportfolio.tech
+      - key: CORS_ORIGINS
+        value: https://tshimbiluniportfolio.tech
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENAI_MODEL
+        value: gpt-5-mini
+      - key: GITHUB_TOKEN
+        sync: false
+      - key: GITHUB_USERNAME
+        value: TshimbiluniRSA
+      - key: GITHUB_SYNC_TOKEN
+        sync: false
+      # Supabase Storage S3 connection (Storage > Settings > S3 connection).
+      - key: S3_ENDPOINT_URL
+        sync: false
+      - key: AWS_REGION
+        sync: false
+      - key: S3_ACCESS_KEY_ID
+        sync: false
+      - key: S3_SECRET_ACCESS_KEY
+        sync: false
+      - key: S3_BUCKET_NAME
+        value: portfolio-cv
+      - key: S3_PUBLIC_CV_KEY
+        value: cv/public/tshimbiluni-nedambale-cv.pdf
+      - key: S3_UPLOAD_PREFIX
+        value: cv/uploads

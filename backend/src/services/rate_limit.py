@@ -48,15 +48,36 @@ chat_limiter = SlidingWindowLimiter()
 
 
 def client_ip(request: Request) -> str:
-    """Return the visitor's IP as reported by the Nginx reverse proxy.
+    """Return the visitor's IP as reported by the reverse proxy in front of us.
 
-    Nginx overwrites X-Real-IP with $remote_addr, so visitors cannot spoof
-    it. Without the header (local development) the socket address is used.
+    CLIENT_IP_HEADER names the header the proxy sets. The default, X-Real-IP,
+    is overwritten by Nginx with $remote_addr, so visitors cannot spoof it.
+
+    For X-Forwarded-For, CLIENT_IP_FORWARDED_HOPS picks the entry: N >= 1
+    takes the Nth entry from the right (skipping N - 1 trusted proxies that
+    append after the visitor); 0 takes the left-most entry, which is what
+    hosts behind several proxies such as Render report as the visitor but
+    which a visitor can set themselves. The global daily cap still bounds
+    spend either way. Without the header (local development) the socket
+    address is used.
     """
-    forwarded = request.headers.get("x-real-ip", "").strip()
-    if forwarded:
-        return forwarded
+    header = os.getenv("CLIENT_IP_HEADER", "x-real-ip").strip().lower()
+    value = request.headers.get(header, "").strip()
+    if value and header == "x-forwarded-for":
+        entries = [entry.strip() for entry in value.split(",") if entry.strip()]
+        value = _pick_forwarded(entries)
+    if value:
+        return value
     return request.client.host if request.client else "unknown"
+
+
+def _pick_forwarded(entries: list[str]) -> str:
+    if not entries:
+        return ""
+    hops = _limit("CLIENT_IP_FORWARDED_HOPS", 1)
+    if hops <= 0:
+        return entries[0]
+    return entries[-min(hops, len(entries))]
 
 
 def enforce_chat_rate_limit(request: Request) -> None:
