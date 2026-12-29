@@ -52,18 +52,32 @@ def client_ip(request: Request) -> str:
 
     CLIENT_IP_HEADER names the header the proxy sets. The default, X-Real-IP,
     is overwritten by Nginx with $remote_addr, so visitors cannot spoof it.
-    Hosts such as Render instead append the visitor's address to
-    X-Forwarded-For; for that header the right-most entry is used, because it
-    is the one the host's own proxy added. Without the header (local
-    development) the socket address is used.
+
+    For X-Forwarded-For, CLIENT_IP_FORWARDED_HOPS picks the entry: N >= 1
+    takes the Nth entry from the right (skipping N - 1 trusted proxies that
+    append after the visitor); 0 takes the left-most entry, which is what
+    hosts behind several proxies such as Render report as the visitor but
+    which a visitor can set themselves. The global daily cap still bounds
+    spend either way. Without the header (local development) the socket
+    address is used.
     """
     header = os.getenv("CLIENT_IP_HEADER", "x-real-ip").strip().lower()
     value = request.headers.get(header, "").strip()
     if value and header == "x-forwarded-for":
-        value = value.split(",")[-1].strip()
+        entries = [entry.strip() for entry in value.split(",") if entry.strip()]
+        value = _pick_forwarded(entries)
     if value:
         return value
     return request.client.host if request.client else "unknown"
+
+
+def _pick_forwarded(entries: list[str]) -> str:
+    if not entries:
+        return ""
+    hops = _limit("CLIENT_IP_FORWARDED_HOPS", 1)
+    if hops <= 0:
+        return entries[0]
+    return entries[-min(hops, len(entries))]
 
 
 def enforce_chat_rate_limit(request: Request) -> None:

@@ -1,6 +1,7 @@
 """Settings used when the backend runs on Render with Supabase storage."""
 
 from types import SimpleNamespace
+from urllib.parse import urlparse
 
 from services import rate_limit, s3_storage
 
@@ -15,10 +16,25 @@ def test_client_ip_defaults_to_x_real_ip(monkeypatch):
     assert rate_limit.client_ip(request) == "203.0.113.7"
 
 
-def test_client_ip_uses_last_forwarded_for_entry(monkeypatch):
+def test_client_ip_uses_last_forwarded_for_entry_by_default(monkeypatch):
     monkeypatch.setenv("CLIENT_IP_HEADER", "X-Forwarded-For")
+    monkeypatch.delenv("CLIENT_IP_FORWARDED_HOPS", raising=False)
     request = _request({"x-forwarded-for": "1.2.3.4, 203.0.113.9"})
     assert rate_limit.client_ip(request) == "203.0.113.9"
+
+
+def test_client_ip_skips_trusted_proxy_hops(monkeypatch):
+    monkeypatch.setenv("CLIENT_IP_HEADER", "x-forwarded-for")
+    monkeypatch.setenv("CLIENT_IP_FORWARDED_HOPS", "2")
+    request = _request({"x-forwarded-for": "198.51.100.1, 203.0.113.9, 10.1.1.1"})
+    assert rate_limit.client_ip(request) == "203.0.113.9"
+
+
+def test_client_ip_can_use_first_forwarded_for_entry(monkeypatch):
+    monkeypatch.setenv("CLIENT_IP_HEADER", "x-forwarded-for")
+    monkeypatch.setenv("CLIENT_IP_FORWARDED_HOPS", "0")
+    request = _request({"x-forwarded-for": "198.51.100.1, 10.1.1.1, 10.2.2.2"})
+    assert rate_limit.client_ip(request) == "198.51.100.1"
 
 
 def test_client_ip_falls_back_to_socket(monkeypatch):
@@ -39,4 +55,5 @@ def test_s3_client_uses_custom_endpoint(monkeypatch):
 def test_s3_client_without_endpoint_uses_aws(monkeypatch):
     monkeypatch.delenv("S3_ENDPOINT_URL", raising=False)
     client = s3_storage._build_client("eu-west-1")
-    assert "amazonaws.com" in client.meta.endpoint_url
+    host = urlparse(client.meta.endpoint_url).hostname or ""
+    assert host.endswith(".amazonaws.com")

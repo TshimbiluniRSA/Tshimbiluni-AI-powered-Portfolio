@@ -2,7 +2,9 @@
 import axios from 'axios';
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://api.tshimbiluniportfolio.tech';
-const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 30000;
+// Render's free plan sleeps when idle and takes about a minute to wake, so
+// the first request after a quiet spell needs more than 30 seconds.
+const API_TIMEOUT = Number(import.meta.env.VITE_API_TIMEOUT) || 90000;
 
 const apiClient = axios.create({
   baseURL: API_URL,

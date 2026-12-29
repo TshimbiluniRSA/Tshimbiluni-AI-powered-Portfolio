@@ -46,6 +46,15 @@ backend now runs on Render's free plan, with its data in Supabase:
 
 ## Visitor IPs for chat limits
 
-There is no Nginx on Render, so `CLIENT_IP_HEADER=x-forwarded-for` tells the
-chat rate limiter to use the right-most `X-Forwarded-For` entry, which Render's
-proxy adds. The global daily cap still bounds OpenAI spend.
+There is no Nginx on Render, so `CLIENT_IP_HEADER=x-forwarded-for` makes the
+chat rate limiter read `X-Forwarded-For`. Render runs behind several proxies,
+so the right-most entry is a proxy, not the visitor. `CLIENT_IP_FORWARDED_HOPS=0`
+uses the left-most entry, which Render reports as the visitor; a visitor can
+set that entry themselves, but the global daily cap still bounds OpenAI spend.
+Once live, compare the logged addresses with your own IP and, if Render adds a
+fixed number of proxies after the visitor, switch to that number instead.
+
+## Cold starts and the frontend
+
+The frontend waits up to 90 seconds for an API answer (`VITE_API_TIMEOUT`), so
+the first request after the free server has slept still succeeds.
