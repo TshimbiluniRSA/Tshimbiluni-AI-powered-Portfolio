@@ -112,6 +112,7 @@ async def test_newer_models_do_not_get_temperature(provider):
     await provider.generate_response("hello", model="gpt-6.1-terra", temperature=0.9)
     options = provider.client.responses.create.await_args.kwargs
     assert "temperature" not in options
+    assert options["reasoning"] == {"effort": "low"}
 
 
 @pytest.mark.asyncio
