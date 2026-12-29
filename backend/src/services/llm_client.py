@@ -107,7 +107,7 @@ class OpenAIProvider:
         }
         if system_instruction:
             options["instructions"] = system_instruction
-        if model_name.lower().startswith("gpt-5") and self.reasoning_effort:
+        if not self._supports_temperature(model_name) and self.reasoning_effort:
             options["reasoning"] = {"effort": self.reasoning_effort}
         temperature = kwargs.get("temperature")
         if temperature is not None and self._supports_temperature(model_name):
@@ -133,8 +133,11 @@ class OpenAIProvider:
             status,
             request_id,
         )
-        if isinstance(error, BadRequestError):
-            # OpenAI's reason names the rejected parameter; it holds no secrets.
+        if isinstance(error, APIStatusError) and not isinstance(
+            error, AuthenticationError
+        ):
+            # OpenAI's reason says what it refused (a parameter, a model the
+            # project may not use); it holds no secrets.
             body = getattr(error, "body", None)
             reason = body.get("message") if isinstance(body, dict) else None
             logger.error("OpenAI rejected the request: %s", reason or "no reason given")
