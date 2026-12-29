@@ -37,7 +37,7 @@ class OpenAIProvider:
 
     def __init__(self) -> None:
         self.api_key = os.getenv("OPENAI_API_KEY")
-        self.model = os.getenv("OPENAI_MODEL", "gpt-5-mini")
+        self.model = os.getenv("OPENAI_MODEL", "gpt-6.1-terra")
         self.max_tokens = int(
             os.getenv("OPENAI_MAX_OUTPUT_TOKENS", os.getenv("MAX_TOKENS", "800"))
         )
@@ -86,7 +86,10 @@ class OpenAIProvider:
 
     @staticmethod
     def _supports_temperature(model: str) -> bool:
-        return not model.lower().startswith("gpt-5")
+        # Only the older chat models take a temperature. Reasoning models
+        # (gpt-5 and later, o-series) reject it with a 400 Bad Request.
+        name = model.lower()
+        return name.startswith(("gpt-4", "gpt-3.5"))
 
     def _build_request_options(
         self,
@@ -130,6 +133,11 @@ class OpenAIProvider:
             status,
             request_id,
         )
+        if isinstance(error, BadRequestError):
+            # OpenAI's reason names the rejected parameter; it holds no secrets.
+            body = getattr(error, "body", None)
+            reason = body.get("message") if isinstance(body, dict) else None
+            logger.error("OpenAI rejected the request: %s", reason or "no reason given")
         if isinstance(error, AuthenticationError):
             message = "OpenAI authentication failed; verify OPENAI_API_KEY"
         elif isinstance(error, RateLimitError):

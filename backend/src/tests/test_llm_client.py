@@ -100,9 +100,17 @@ async def test_success_contract_usage_instruction_roles_limit_and_model_override
 @pytest.mark.asyncio
 async def test_gpt5_uses_reasoning_but_not_temperature(provider):
     provider.client.responses.create.return_value = response()
-    await provider.generate_response("hello", temperature=0.9)
+    await provider.generate_response("hello", model="gpt-5-mini", temperature=0.9)
     options = provider.client.responses.create.await_args.kwargs
     assert options["reasoning"] == {"effort": "low"}
+    assert "temperature" not in options
+
+
+@pytest.mark.asyncio
+async def test_newer_models_do_not_get_temperature(provider):
+    provider.client.responses.create.return_value = response(model="gpt-6.1-terra")
+    await provider.generate_response("hello", model="gpt-6.1-terra", temperature=0.9)
+    options = provider.client.responses.create.await_args.kwargs
     assert "temperature" not in options
 
 
